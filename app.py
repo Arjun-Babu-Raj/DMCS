@@ -6,12 +6,15 @@
 # Pandas: Data manipulation and analysis
 # Plotly: Interactive visualization library
 # Copy: Deep copy utilities (imported but not actively used in this version)
+# PyPDF2: PDF parsing library for extracting text from uploaded documents
 
 import streamlit as st
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import copy
+import io
+import PyPDF2
 
 # ==========================================
 # SECTION 1: BACKGROUND PARAMETERS (ENGINE ROOM)
@@ -774,6 +777,41 @@ if 'results' not in st.session_state:
     st.session_state.results = None      # Stores deterministic analysis results
 if 'psa_results' not in st.session_state:
     st.session_state.psa_results = None  # Stores probabilistic sensitivity analysis results
+if 'pdf_text' not in st.session_state:
+    st.session_state.pdf_text = None     # Stores extracted text from uploaded PDF
+
+st.sidebar.header("📄 Upload Reference Document")
+
+# PDF upload widget - allows users to provide additional information (e.g., research papers)
+# to inform model parameters
+uploaded_pdf = st.sidebar.file_uploader(
+    "Upload PDF (optional)",
+    type=["pdf"],
+    help="Upload a research paper or clinical guideline PDF to use as a reference when adjusting model parameters."
+)
+
+if uploaded_pdf is not None:
+    # Extract text from the uploaded PDF using PyPDF2
+    try:
+        pdf_bytes = uploaded_pdf.read()  # Read once and store to avoid consuming stream
+        reader = PyPDF2.PdfReader(io.BytesIO(pdf_bytes))
+        pdf_pages = []
+        for page in reader.pages:
+            page_text = page.extract_text()
+            if page_text:
+                pdf_pages.append(page_text)
+        extracted_text = "\n\n".join(pdf_pages).strip()
+        if extracted_text:
+            st.session_state.pdf_text = extracted_text
+            st.sidebar.success(f"✅ PDF loaded: {len(reader.pages)} page(s) extracted.")
+        else:
+            st.session_state.pdf_text = None
+            st.sidebar.warning("⚠️ No readable text found in this PDF (may be image-based).")
+    except Exception as e:
+        st.sidebar.error(f"Error reading PDF: {e}")
+        st.session_state.pdf_text = None
+
+st.sidebar.divider()
 
 # ==========================================
 # SIDEBAR: INPUT CONTROLS
@@ -933,6 +971,25 @@ with st.sidebar.expander("Sensitivity Analysis"):
         
         # Store PSA results in session state
         st.session_state.psa_results = pd.DataFrame(results)
+
+# ==========================================
+# REFERENCE DOCUMENT DISPLAY
+# ==========================================
+# Show extracted PDF content if a document has been uploaded
+
+if st.session_state.pdf_text:
+    with st.expander("📄 Reference Document Content", expanded=False):
+        st.caption(
+            "This is the text extracted from your uploaded PDF. "
+            "Use it as a reference when adjusting the model parameters in the sidebar."
+        )
+        st.text_area(
+            "Extracted Text",
+            value=st.session_state.pdf_text,
+            height=300,
+            disabled=True,
+            label_visibility="collapsed"
+        )
 
 # ==========================================
 # MAIN ANALYSIS EXECUTION
